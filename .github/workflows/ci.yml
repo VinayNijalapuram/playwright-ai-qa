@@ -1,0 +1,87 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Lint and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps
+
+      - name: Run unit and end-to-end tests
+        run: npm test
+
+      - name: Upload the HTML report, traces, and JSON results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          retention-days: 14
+          if-no-files-found: ignore
+          path: |
+            playwright-report/
+            test-results/
+            test-results.json
+
+      - name: Detect the AI triage secret
+        id: ai_key
+        if: always()
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          if [ -n "$OPENAI_API_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "OPENAI_API_KEY is not set. Skipping AI triage."
+          fi
+
+      - name: Triage failures with the model
+        if: always() && steps.ai_key.outputs.enabled == 'true'
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_BASE_URL: ${{ secrets.OPENAI_BASE_URL }}
+          OPENAI_MODEL: ${{ secrets.OPENAI_MODEL }}
+        run: npm run ai:triage -- --out reports/triage.md
+
+      - name: Upload the triage report
+        if: always() && steps.ai_key.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-triage
+          retention-days: 14
+          if-no-files-found: ignore
+          path: reports/triage.md
