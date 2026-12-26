@@ -1,0 +1,21 @@
+{
+  "description": "Sample order ledger for the data-validation helper. This portfolio has no database. The rows stand in for records a helper would read after checkout.",
+  "orders": [
+    {
+      "id": "ORD-1001",
+      "item": "Sauce Labs Backpack",
+      "itemTotal": 26.99,
+      "tax": 2.16,
+      "total": 29.15,
+      "promo": "SAVE10"
+    },
+    {
+      "id": "ORD-1002",
+      "item": "Sauce Labs Backpack",
+      "itemTotal": 29.99,
+      "tax": 2.4,
+      "total": 32.39,
+      "promo": null
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "id": "SHOP-1042",
+  "title": "Promo code at checkout",
+  "source": "examples/stories/promo-code.md",
+  "story": "As a shopper I want to apply a promo code at checkout so that my order total reflects the discount before I pay. Code SAVE10 takes 10% off the item subtotal. Tax stays 8% and is calculated on the discounted subtotal. An unknown code is rejected. Only one code can be applied. Clearing the code restores the original total. An empty code is rejected."
+}
