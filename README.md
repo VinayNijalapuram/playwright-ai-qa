@@ -247,7 +247,7 @@ Live model output goes to `reports/`, which is gitignored, along with `reports/l
 
 ## CI
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on push and pull request, on Node 22:
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on push, pull request, and manual dispatch from the Actions tab, on Node 22:
 
 1. `npm ci`, typecheck, ESLint, Prettier
 2. `npm run agents:demo` (no API key)
