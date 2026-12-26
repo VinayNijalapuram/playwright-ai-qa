@@ -1,6 +1,8 @@
-# QA automation portfolio
+# AI agentic automation portfolio
 
-Playwright UI and API tests, an accessibility check, and two optional LLM tools for generating test cases and triaging failures. Built as a project a QA automation engineer or SDET can run, walk through in an interview, and point at in a pull request.
+This repository is an AI agentic automation portfolio: a Playwright UI and API suite, plus a sanitized recreation of a multi-agent test-automation design. A lead orchestrator splits a task, routes each sub-task to one specialist, and checks a Definition of Done before reporting. Built as a project an AI engineer, AI QA engineer, or SDET can run, walk through in an interview, and point at in a pull request.
+
+The agent files and the offline demo use generic names and sample data. They are a portfolio recreation of that design, not employer source code.
 
 The practice targets are public:
 
@@ -11,12 +13,64 @@ The practice targets are public:
 
 ## What this shows
 
+- AI agentic automation: a lead orchestrator, a business analyst, a test-automation agent, and a security reviewer, with a shared requirement schema and a traceability matrix.
+- An offline demo, `npm run agents:demo`, that runs that routing with sample requirement `SHOP-1042` and needs no API key.
 - Page objects, fixtures, and `data-test` selectors for a real checkout flow: login, catalog, cart, checkout, and negative cases.
 - The same UI specs on Chromium, Firefox, and WebKit, with one login saved as `storageState`.
 - API CRUD, auth, status codes, and Zod schemas against Restful-Booker, including the status codes that API actually returns.
 - One `@axe-core/playwright` check that fails on serious or critical WCAG 2.0 A/AA issues.
 - An OpenAI-compatible generator and a failure-triage step. Model JSON is validated before anything is written. The Markdown is rendered by this repo, so a bad model response cannot invent the report format.
 - GitHub Actions that typechecks, lints, tests, and uploads the HTML report, traces, and JSON results. Triage runs only when the `OPENAI_API_KEY` secret is present.
+
+## AI agentic automation
+
+The design is four agents and one shared contract. Instruction files live under [`.github/agents/`](.github/agents/). The runnable demo is TypeScript under `src/agents/`, so a reviewer can execute the routing without a model.
+
+| Agent             | Owns                                                                                                                    | Does not do                                                          |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Lead orchestrator | Receives the task, splits it into single-owner sub-tasks, routes them, tracks status, and checks the Definition of Done | Does not write the acceptance criteria or the Playwright spec itself |
+| Business analyst  | Turns a fetched requirement into Gherkin and draft test cases                                                           | Does not author or run Playwright specs                              |
+| Test automation   | Owns the Playwright suite, reporting artifacts, and data-validation helpers                                             | Does not edit CI or container files                                  |
+| Security review   | Reviews the tree for committed secrets, tokens, and credentials                                                         | Does not author tests or pipeline changes                            |
+
+Requirement ids use the sample project key `SHOP`, for example `SHOP-1042`. A change with no ticket uses `NO-TICKET-<number>`. The contract is [`.github/agents/shared-requirement-schema-and-governance.md`](.github/agents/shared-requirement-schema-and-governance.md).
+
+```mermaid
+flowchart TD
+  task[Task] --> lead[Lead orchestrator]
+  lead --> analyst[Business analyst]
+  lead --> automation[Test automation]
+  lead --> security[Security review]
+  analyst --> criteria[Gherkin and draft cases]
+  criteria --> automation
+  automation --> suite[Playwright suite and ledger checks]
+  security --> review[Secret findings]
+  suite --> dod[Definition of Done]
+  review --> dod
+  dod --> report[Session report and traceability matrix]
+```
+
+### Try the demo
+
+No API key, paid service, or secret is required.
+
+```bash
+npm ci
+npm run agents:demo
+```
+
+The command loads `examples/requirements/SHOP-1042.json`, asks the business analyst for Gherkin and draft cases, maps those cases onto the suite, checks `examples/data/order-ledger.json`, scans the working tree for secrets, and writes `reports/agents/session.md`. The committed sample is [docs/sample-agent-session.md](docs/sample-agent-session.md).
+
+Other tasks:
+
+```bash
+npm run agents:demo -- --task "Review this diff for committed secrets"
+npm run agents:demo -- --requirement SHOP-1042 --task "Derive acceptance criteria for SHOP-1042"
+```
+
+`npm test` still runs the Playwright suite. The agent demo does not launch a browser. SauceDemo has no promo-code field, so the SHOP-1042 draft spec stays in `examples/generated/` and is not executed by the suite.
+
+This portfolio has no database. The ledger file stands in for records a data-validation helper would read. Live model calls remain the optional `ai:generate` and `ai:triage` commands below.
 
 ## Architecture
 
@@ -72,20 +126,25 @@ src/
   api/              BookerClient and Zod schemas
   data/             catalog, users, checkout customer, tax math
   ai/               CLI, prompts, JSON extraction, renderer
+  agents/           orchestrator, specialists, routing, offline demo
   reporting/        output paths
 tests/
   setup/            one Chromium login, saved for the UI projects
   e2e/              auth, inventory, cart, checkout, known defects
   api/              auth and booking CRUD
   a11y/             inventory, Chromium only
-  unit/             tax math, report parsing, AI CLI with no key
+  unit/             tax math, report parsing, AI CLI, agent routing
 examples/
   stories/          promo-code user story
+  requirements/     sample requirement JSON, including SHOP-1042
+  data/             sample order ledger for data-validation checks
   fixtures/         payloads the sample renderer reads
   generated/        draft Playwright spec from that payload
 docs/
   sample-generated-test-cases.md
   sample-triage-report.md
+  sample-agent-session.md
+.github/agents/     agent contracts and the shared governance schema
 .github/workflows/ci.yml
 ```
 
@@ -107,15 +166,16 @@ npm run report
 
 Other scripts:
 
-| Script                            | What it runs                              |
-| --------------------------------- | ----------------------------------------- |
-| `npm run test:e2e`                | UI specs on Chromium, Firefox, and WebKit |
-| `npm run test:api`                | Restful-Booker                            |
-| `npm run test:a11y`               | Axe on the inventory page                 |
-| `npm run test:smoke`              | Tests tagged `@smoke`                     |
-| `npm run test:chromium`           | UI specs on Chromium only                 |
-| `npm run check`                   | Typecheck, ESLint, Prettier, unit tests   |
-| `npm run lint` / `npm run format` | ESLint and Prettier                       |
+| Script                            | What it runs                                  |
+| --------------------------------- | --------------------------------------------- |
+| `npm run test:e2e`                | UI specs on Chromium, Firefox, and WebKit     |
+| `npm run test:api`                | Restful-Booker                                |
+| `npm run test:a11y`               | Axe on the inventory page                     |
+| `npm run test:smoke`              | Tests tagged `@smoke`                         |
+| `npm run test:chromium`           | UI specs on Chromium only                     |
+| `npm run agents:demo`             | Offline AI agentic automation session         |
+| `npm run check`                   | Typecheck, ESLint, Prettier, unit tests, demo |
+| `npm run lint` / `npm run format` | ESLint and Prettier                           |
 
 Copy `.env.example` to `.env` only if you want the AI scripts or a different base URL. There are no secrets in the example file. The SauceDemo password `secret_sauce` is the public demo password printed on the login page.
 
@@ -157,6 +217,7 @@ The files under `docs/` and `examples/generated/` are real output of this repo's
 - [Generated cases](docs/sample-generated-test-cases.md) for a SAVE10 promo story: a table, five cases, and Gherkin. Worked numbers: backpack `$29.99`, 10% off, item total `$26.99`, tax `$2.16`, total `$29.15`.
 - [Draft spec](examples/generated/promo-code.draft.spec.ts) for that story. The promo test ids are part of the story. SauceDemo does not have them, so the draft is an example of generated code, not a spec this suite runs.
 - [Triage report](docs/sample-triage-report.md) for two fixture failures: a tax mismatch classified as a product bug, and a WebKit logout that passed on retry classified as flaky.
+- [Agent session](docs/sample-agent-session.md) for the offline SHOP-1042 demo: routing, Gherkin, suite mapping, ledger checks, and the security review.
 
 Live model output goes to `reports/`, which is gitignored, along with `reports/llm-last.txt` (the raw message, kept when schema validation fails).
 
@@ -189,28 +250,33 @@ Live model output goes to `reports/`, which is gitignored, along with `reports/l
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on push and pull request, on Node 22:
 
 1. `npm ci`, typecheck, ESLint, Prettier
-2. `npx playwright install --with-deps`
-3. `npm test`
-4. Upload `playwright-report/`, `test-results/`, and `test-results.json` (14 days)
-5. If the `OPENAI_API_KEY` secret is set, run `npm run ai:triage` and upload `reports/triage.md`
+2. `npm run agents:demo` (no API key)
+3. `npx playwright install --with-deps`
+4. `npm test`
+5. Upload `playwright-report/`, `test-results/`, and `test-results.json` (14 days)
+6. If the `OPENAI_API_KEY` secret is set, run `npm run ai:triage` and upload `reports/triage.md`
 
 GitHub does not allow secrets inside `if:`, so a shell step writes `enabled=true` or `enabled=false` to the step output. One job is enough: the Playwright projects already fan out across browsers, and a browser matrix would run the API tests three times.
 
-This workflow runs on GitHub. Publishing the Origin draft, or pushing the branch to a GitHub repository you own, is what turns it on. Add `OPENAI_API_KEY` (and, if you need them, `OPENAI_BASE_URL` and `OPENAI_MODEL`) as repository secrets.
+This workflow runs on GitHub for this public repository. Add `OPENAI_API_KEY` (and, if you need them, `OPENAI_BASE_URL` and `OPENAI_MODEL`) as repository secrets if you want the optional triage step.
 
 ## Latest local run
 
 `npm ci && npx playwright install && npm test` against the live practice sites:
 
-- 15 unit tests passed.
+- 24 unit tests passed.
 - 98 Playwright tests passed: 1 auth setup, 28 UI specs on each of Chromium, Firefox, and WebKit (84), 12 API tests, 1 accessibility test.
-- 113 tests in total, 0 failed.
+- 122 tests in total, 0 failed.
+- `npm run agents:demo` completed the SHOP-1042 session and passed the Definition of Done, with no API key.
 
 Those counts are the last clean run recorded while this README was written. Re-run `npm test` before an interview so you can talk about the current result, including any retry the public sites needed.
 
 ## Your next steps
 
-1. The Origin repository is still a private draft with a placeholder name. Say what you want it called (for example `qa-automation-portfolio`) and it can be published under that name. It stays private to you until you share it.
-2. To show GitHub Actions to a recruiter, push this project to a GitHub repository of your own. The workflow file is already in `.github/workflows/ci.yml`.
-3. AI is optional. Copy `.env.example` to `.env` and set `OPENAI_API_KEY` when you want to generate cases or triage a real failure. The committed samples are renderer output from fixtures, so the README still has something to open with no key.
-4. `reports/`, `playwright-report/`, `test-results/`, and `playwright/.auth/` are gitignored. Do not commit a `.env`.
+1. Run `npm run agents:demo` to walk the AI agentic automation path, then `npm test` for the Playwright suite.
+2. AI model calls are optional. Copy `.env.example` to `.env` and set `OPENAI_API_KEY` when you want to generate cases or triage a real failure. The committed samples are renderer output from fixtures, so the README still has something to open with no key.
+3. `reports/`, `playwright-report/`, `test-results/`, and `playwright/.auth/` are gitignored. Do not commit a `.env`.
+
+## What this recreation leaves out
+
+The agent design is rebuilt with generic names and sample data. Left out on purpose: employer ticket keys, internal file contents, environment property values, credentials, live ticket-tracker clients, and any claim that these files are employer source code.

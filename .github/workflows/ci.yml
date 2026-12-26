@@ -38,6 +38,9 @@ jobs:
       - name: Check formatting
         run: npm run format:check
 
+      - name: Run the AI agentic automation demo
+        run: npm run agents:demo
+
       - name: Install Playwright browsers
         run: npx playwright install --with-deps
 
