@@ -1,0 +1,31 @@
+{
+  "id": "REQ-2042",
+  "title": "Create a booking through the public API",
+  "source": "sample-tracker",
+  "story": "As an API client I want to create a booking so that the service stores the stay and returns an id.",
+  "assumptions": [
+    "The practice target is the public Restful-Booker demo.",
+    "A valid create payload includes names, a price, a deposit flag, and check-in and check-out dates."
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "title": "A complete payload creates a booking",
+      "given": "the client has a booking payload with names, price, deposit flag, and dates",
+      "when": "the client posts the payload to the booking collection",
+      "then": "the response includes a booking id and the same field values",
+      "priority": "P0",
+      "type": "positive"
+    },
+    {
+      "id": "AC-02",
+      "title": "A payload missing required fields is rejected",
+      "given": "the client has a booking payload with no first name",
+      "when": "the client posts the payload",
+      "then": "the service does not return a booking id for a stored stay",
+      "priority": "P0",
+      "type": "negative"
+    }
+  ],
+  "coverageHints": ["api", "booking"]
+}

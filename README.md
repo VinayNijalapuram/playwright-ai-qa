@@ -1,6 +1,8 @@
 # QA automation portfolio
 
-Playwright UI and API tests, an accessibility check, and two optional LLM tools for generating test cases and triaging failures. Built as a project a QA automation engineer or SDET can run, walk through in an interview, and point at in a pull request.
+Playwright UI and API tests, an accessibility check, two optional LLM tools, and a multi-agent test-automation demo. Built as a project an AI engineer, AI QA engineer, or SDET can run, walk through in an interview, and point at in a pull request.
+
+The multi-agent section is a portfolio recreation of a design I used for Playwright automation work: a lead orchestrator, a business analyst, a test automation engineer, and a security reviewer, plus a shared requirement schema. It uses generic agent names and sample requirements. It is not employer source code.
 
 The practice targets are public:
 
@@ -16,7 +18,8 @@ The practice targets are public:
 - API CRUD, auth, status codes, and Zod schemas against Restful-Booker, including the status codes that API actually returns.
 - One `@axe-core/playwright` check that fails on serious or critical WCAG 2.0 A/AA issues.
 - An OpenAI-compatible generator and a failure-triage step. Model JSON is validated before anything is written. The Markdown is rendered by this repo, so a bad model response cannot invent the report format.
-- GitHub Actions that typechecks, lints, tests, and uploads the HTML report, traces, and JSON results. Triage runs only when the `OPENAI_API_KEY` secret is present.
+- A local multi-agent demo that routes a sample requirement through analysis, automation planning, and security review, then checks a Definition of Done. No API key.
+- GitHub Actions that typechecks, lints, runs the agent demo, tests, and uploads the HTML report, traces, and JSON results. Triage runs only when the `OPENAI_API_KEY` secret is present.
 
 ## Architecture
 
@@ -63,6 +66,53 @@ flowchart TD
 
 The generator and the triage step sit beside the suite. A red test stays red after triage. The report is advisory.
 
+The agent demo sits beside both. It does not replace `npm test`, and it does not call a model.
+
+## Multi-agent design
+
+Four agents share one governance contract. Each sub-task has a single owner. The orchestrator decomposes the work, routes it, tracks status, and refuses to call the task Done until the Definition of Done passes.
+
+| Agent             | Owns                                                                   | Does not do                                |
+| ----------------- | ---------------------------------------------------------------------- | ------------------------------------------ |
+| Lead orchestrator | Decomposition, routing, status, Definition of Done, CI workflow files  | Specialist drafting or secret review       |
+| Business analyst  | Gherkin acceptance criteria and draft cases from a fetched requirement | Playwright specs, test runs, secret review |
+| Test automation   | Playwright suite, reporting paths, local record checks                 | CI workflow files, secret review           |
+| Security review   | Committed secrets, tokens, credentials, `.env` hygiene                 | Authoring tests or pipeline changes        |
+
+```mermaid
+flowchart TD
+  task[Task or requirement] --> orchestrator[Lead orchestrator]
+  orchestrator --> analyst[Business analyst]
+  orchestrator --> automation[Test automation]
+  orchestrator --> security[Security review]
+  analyst --> gherkin[Gherkin and draft cases]
+  gherkin --> automation
+  automation --> coverage[Coverage map and record checks]
+  coverage --> security
+  security --> dod[Definition of Done]
+  dod --> report[Agent run report]
+```
+
+Routing is code, not only prose. `src/agents/routing.ts` sends requirement drafting to the analyst, suite and record checks to automation, secret review to security, and `.github/workflows/` back to the orchestrator. This public repo has no database: `src/validation/records.ts` checks the catalog and booking fixtures the tests already use.
+
+Requirement ids use the form `REQ-0000`. The traceability matrix records id, title, owner, area, status, and verification. The contract lives in [`agents/shared-requirement-schema-and-governance.md`](agents/shared-requirement-schema-and-governance.md). Agent instructions are in [`agents/`](agents/).
+
+### Run the demo
+
+No key, no paid service:
+
+```bash
+npm run agents:demo
+npm run agents:demo -- --requirement examples/requirements/REQ-2042.json
+npm run agents:demo -- --routes
+```
+
+The default run covers `REQ-2041`, a promo-code story. SauceDemo has no promo field, so automation marks those cases draft-only and points at the existing draft spec. `REQ-2042` maps onto the Restful-Booker specs already in `tests/api/`.
+
+The committed walkthrough is [docs/sample-agent-run.md](docs/sample-agent-run.md). It is renderer output from that deterministic demo, locked by a unit test. Live demo output can be written with `--out reports/agent-run.md`. `reports/` is gitignored.
+
+Instruction files under `agents/` are written so a coding agent can follow the same split. The runnable demo is the source of truth for routing and the Definition of Done.
+
 ## Repository layout
 
 ```text
@@ -72,20 +122,26 @@ src/
   api/              BookerClient and Zod schemas
   data/             catalog, users, checkout customer, tax math
   ai/               CLI, prompts, JSON extraction, renderer
+  agents/           orchestrator, routing, analyst, automation, security, DoD
+  validation/       catalog and booking record checks
   reporting/        output paths
+agents/             agent instructions and the shared governance contract
 tests/
   setup/            one Chromium login, saved for the UI projects
   e2e/              auth, inventory, cart, checkout, known defects
   api/              auth and booking CRUD
   a11y/             inventory, Chromium only
-  unit/             tax math, report parsing, AI CLI with no key
+  unit/             tax math, report parsing, AI CLI, agent routing
 examples/
   stories/          promo-code user story
+  requirements/     REQ-2041 and REQ-2042 sample requirements
   fixtures/         payloads the sample renderer reads
   generated/        draft Playwright spec from that payload
+  agents/           fixture used by the security-review unit test
 docs/
   sample-generated-test-cases.md
   sample-triage-report.md
+  sample-agent-run.md
 .github/workflows/ci.yml
 ```
 
@@ -116,6 +172,8 @@ Other scripts:
 | `npm run test:chromium`           | UI specs on Chromium only                 |
 | `npm run check`                   | Typecheck, ESLint, Prettier, unit tests   |
 | `npm run lint` / `npm run format` | ESLint and Prettier                       |
+| `npm run agents:demo`             | Multi-agent sample run, no API key        |
+| `npm run agents:sample`           | Rewrite `docs/sample-agent-run.md`        |
 
 Copy `.env.example` to `.env` only if you want the AI scripts or a different base URL. There are no secrets in the example file. The SauceDemo password `secret_sauce` is the public demo password printed on the login page.
 
@@ -152,11 +210,12 @@ What the model returns is parsed as JSON (fenced or surrounded by prose), checke
 
 ### Sample output
 
-The files under `docs/` and `examples/generated/` are real output of this repo's renderer. They are produced by `npm run ai:samples` from `examples/fixtures/`. A unit test fails if those files drift from the renderer. They are not a transcript of a live model call. With a key, `ai:generate` and `ai:triage` print the same kind of Markdown after the response passes the schema.
+The files under `docs/` and `examples/generated/` are real output of this repo's renderers. The AI samples are produced by `npm run ai:samples` from `examples/fixtures/`. The agent sample is produced by `npm run agents:sample`. A unit test fails if those files drift from the renderer. They are not a transcript of a live model call. With a key, `ai:generate` and `ai:triage` print the same kind of Markdown after the response passes the schema.
 
 - [Generated cases](docs/sample-generated-test-cases.md) for a SAVE10 promo story: a table, five cases, and Gherkin. Worked numbers: backpack `$29.99`, 10% off, item total `$26.99`, tax `$2.16`, total `$29.15`.
 - [Draft spec](examples/generated/promo-code.draft.spec.ts) for that story. The promo test ids are part of the story. SauceDemo does not have them, so the draft is an example of generated code, not a spec this suite runs.
 - [Triage report](docs/sample-triage-report.md) for two fixture failures: a tax mismatch classified as a product bug, and a WebKit logout that passed on retry classified as flaky.
+- [Agent run](docs/sample-agent-run.md) for `REQ-2041`: decomposition, Gherkin, coverage map, security review, traceability, and the Definition of Done.
 
 Live model output goes to `reports/`, which is gitignored, along with `reports/llm-last.txt` (the raw message, kept when schema validation fails).
 
@@ -189,28 +248,30 @@ Live model output goes to `reports/`, which is gitignored, along with `reports/l
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on push and pull request, on Node 22:
 
 1. `npm ci`, typecheck, ESLint, Prettier
-2. `npx playwright install --with-deps`
-3. `npm test`
-4. Upload `playwright-report/`, `test-results/`, and `test-results.json` (14 days)
-5. If the `OPENAI_API_KEY` secret is set, run `npm run ai:triage` and upload `reports/triage.md`
+2. `npm run agents:demo`
+3. `npx playwright install --with-deps`
+4. `npm test`
+5. Upload `playwright-report/`, `test-results/`, and `test-results.json` (14 days)
+6. If the `OPENAI_API_KEY` secret is set, run `npm run ai:triage` and upload `reports/triage.md`
 
 GitHub does not allow secrets inside `if:`, so a shell step writes `enabled=true` or `enabled=false` to the step output. One job is enough: the Playwright projects already fan out across browsers, and a browser matrix would run the API tests three times.
 
-This workflow runs on GitHub. Publishing the Origin draft, or pushing the branch to a GitHub repository you own, is what turns it on. Add `OPENAI_API_KEY` (and, if you need them, `OPENAI_BASE_URL` and `OPENAI_MODEL`) as repository secrets.
+This workflow runs on GitHub for this repository. Add `OPENAI_API_KEY` (and, if you need them, `OPENAI_BASE_URL` and `OPENAI_MODEL`) as repository secrets if you want triage on CI. The agent demo does not use those secrets.
 
 ## Latest local run
 
 `npm ci && npx playwright install && npm test` against the live practice sites:
 
-- 15 unit tests passed.
+- 25 unit tests passed.
 - 98 Playwright tests passed: 1 auth setup, 28 UI specs on each of Chromium, Firefox, and WebKit (84), 12 API tests, 1 accessibility test.
-- 113 tests in total, 0 failed.
+- 123 tests in total, 0 failed.
+- `npm run agents:demo` finished with Result: Done for `REQ-2041`.
 
 Those counts are the last clean run recorded while this README was written. Re-run `npm test` before an interview so you can talk about the current result, including any retry the public sites needed.
 
 ## Your next steps
 
-1. The Origin repository is still a private draft with a placeholder name. Say what you want it called (for example `qa-automation-portfolio`) and it can be published under that name. It stays private to you until you share it.
-2. To show GitHub Actions to a recruiter, push this project to a GitHub repository of your own. The workflow file is already in `.github/workflows/ci.yml`.
-3. AI is optional. Copy `.env.example` to `.env` and set `OPENAI_API_KEY` when you want to generate cases or triage a real failure. The committed samples are renderer output from fixtures, so the README still has something to open with no key.
-4. `reports/`, `playwright-report/`, `test-results/`, and `playwright/.auth/` are gitignored. Do not commit a `.env`.
+1. Run `npm test` and `npm run agents:demo` before an interview so the counts and the agent report match this checkout.
+2. AI case generation and triage stay optional. Copy `.env.example` to `.env` and set `OPENAI_API_KEY` when you want a live model. The committed samples, including the agent run, do not need that key.
+3. `reports/`, `playwright-report/`, `test-results/`, and `playwright/.auth/` are gitignored. Do not commit a `.env`.
+4. The agent files are a recreation for this public portfolio. They do not include employer ticket keys, environment values, or credentials.

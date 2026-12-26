@@ -1,0 +1,59 @@
+{
+  "id": "REQ-2041",
+  "title": "Promo code at checkout",
+  "source": "sample-tracker",
+  "story": "As a shopper I want to apply a promo code at checkout so that my order total reflects the discount before I pay.",
+  "assumptions": [
+    "The shopper is already logged in and has the Sauce Labs Backpack ($29.99) in the cart.",
+    "The promo field is on the customer information step. The public SauceDemo site does not ship that control, so automation can draft a spec and cannot claim the live suite covers it.",
+    "SAVE10 is case-sensitive. The discount rounds half up to cents, then tax is 8% of the discounted subtotal rounded half up."
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "title": "SAVE10 discounts the subtotal before tax",
+      "given": "the shopper is logged in with only the backpack in the cart",
+      "when": "they apply SAVE10 on the checkout information step and continue",
+      "then": "the item total is $26.99, tax is $2.16, and the order total is $29.15",
+      "priority": "P0",
+      "type": "positive"
+    },
+    {
+      "id": "AC-02",
+      "title": "Unknown code is rejected",
+      "given": "the shopper is on the checkout information step with the backpack in the cart",
+      "when": "they apply the code NOPE",
+      "then": "the page shows that the promo code is not valid and the total stays $32.39",
+      "priority": "P0",
+      "type": "negative"
+    },
+    {
+      "id": "AC-03",
+      "title": "Removing a code restores the original total",
+      "given": "SAVE10 is already applied",
+      "when": "the shopper clears the promo code",
+      "then": "the item total, tax, and order total return to the values with no code",
+      "priority": "P1",
+      "type": "edge"
+    },
+    {
+      "id": "AC-04",
+      "title": "A second code does not stack",
+      "given": "SAVE10 is already applied",
+      "when": "the shopper applies a second code",
+      "then": "the second code is rejected and the SAVE10 discount stays",
+      "priority": "P1",
+      "type": "edge"
+    },
+    {
+      "id": "AC-05",
+      "title": "A blank code does not change the total",
+      "given": "the shopper is on the checkout information step",
+      "when": "they apply an empty promo code",
+      "then": "the page asks for a promo code and the total does not change",
+      "priority": "P2",
+      "type": "edge"
+    }
+  ],
+  "coverageHints": ["checkout", "promo"]
+}

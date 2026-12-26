@@ -1,0 +1,2 @@
+# Fixture for the security-review unit test. Not a real credential.
+OPENAI_API_KEY=demo_not_a_real_key_123456

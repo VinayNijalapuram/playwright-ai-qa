@@ -2,7 +2,7 @@
   "name": "qa-automation-portfolio",
   "version": "1.0.0",
   "private": true,
-  "description": "Portfolio SDET project: Playwright UI and API tests, accessibility checks, and optional LLM test generation and failure triage.",
+  "description": "Portfolio project: Playwright UI and API tests, optional LLM helpers, and a multi-agent test-automation demo.",
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -23,6 +23,8 @@
     "ai:generate": "tsx src/ai/generate-tests.ts",
     "ai:triage": "tsx src/ai/triage.ts",
     "ai:samples": "tsx src/ai/render-samples.ts",
+    "agents:demo": "tsx src/agents/demo.ts",
+    "agents:sample": "tsx src/agents/write-sample.ts",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm run test:unit"
   },
   "devDependencies": {
